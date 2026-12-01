@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
-import { FileText, Pencil, FileDown, Trash2, Mail, Copy, History, RotateCcw, Share2, Link2, Palette } from 'lucide-react'
+import { FileText, Pencil, FileDown, Trash2, Mail, Copy, History, RotateCcw, Share2, Link2, Palette, Target } from 'lucide-react'
 import { api, downloadExport } from '../api'
 import { useToast } from '../ToastContext'
 import { CVDocument } from '../cv/CVDocument'
@@ -109,6 +109,7 @@ export function CVDetail() {
           <p className="dv-meta">{t.name} template · Updated {new Date(cv.updated_at).toLocaleDateString()}</p>
         </div>
         <div className="dv-actions">
+          <Link to={`/tailor?cv=${id}`} className="btn btn-secondary"><Target size={16} /> Tailor to a job</Link>
           <Link to={`/cv/${id}/edit`} className="btn btn-secondary"><Pencil size={16} /> Edit</Link>
           <Link to={`/print/cv/${id}`} className="btn btn-primary"><FileDown size={16} /> Download PDF</Link>
         </div>

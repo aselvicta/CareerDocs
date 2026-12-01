@@ -34,6 +34,7 @@ const PublicCVPrint = named(() => import('./pages/PrintView'), 'PublicCVPrint')
 const CVForm = named(() => import('./pages/CVForm'), 'CVForm')
 const CVDetail = named(() => import('./pages/CVDetail'), 'CVDetail')
 const CVDelete = named(() => import('./pages/CVDelete'), 'CVDelete')
+const TailorCV = named(() => import('./pages/TailorCV'), 'TailorCV')
 const LetterList = named(() => import('./pages/LetterList'), 'LetterList')
 const LetterForm = named(() => import('./pages/LetterForm'), 'LetterForm')
 const LetterDetail = named(() => import('./pages/LetterDetail'), 'LetterDetail')
@@ -107,6 +108,7 @@ function AppRoutes() {
         <Route path="cv/:id" element={<CVDetail />} />
         <Route path="cv/:id/edit" element={<CVForm />} />
         <Route path="cv/:id/delete" element={<CVDelete />} />
+        <Route path="tailor" element={<TailorCV />} />
         <Route path="letters" element={<LetterList />} />
         <Route path="letters/templates" element={<LetterTemplates />} />
         <Route path="letters/new" element={<LetterForm />} />

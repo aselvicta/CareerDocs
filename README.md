@@ -32,7 +32,7 @@ Writing a strong CV or cover letter takes time, and formatting it well takes eve
 
 - **Enhance:** improves the wording of any section to sound clearer and more professional.
 - **Suggest alternatives:** offers different ways to phrase a sentence until it feels right.
-- **Tailor to a job:** adjusts a CV or letter to match a specific job description.
+- **Tailor to a job:** pick a saved CV or upload one, then give the job advert as a link, pasted text, a PDF or Word file, or a photo or screenshot. AI rewrites the headline, summary, bullet points, project descriptions, skills and section order for that job using only facts already in the CV. Every change is shown as a before and after diff that can be accepted, rejected or edited, with a live preview and a keyword match score. Invented figures and skills not found in the CV are flagged, and requirements the CV does not show are listed separately. The result is saved as a new CV (the original stays untouched) and can be added to the application tracker.
 - **ATS check:** compares a CV against a job description and highlights how to improve its chances with applicant tracking systems.
 - **Email writer:** drafts a professional email from a brief description of what the user needs to say.
 - **Help chat:** an in-app assistant that answers questions about using the platform.

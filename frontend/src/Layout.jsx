@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Briefcase, ChevronsUpDown, PanelLeftClose, PanelLeftOpen, FileText, FileUp, HelpCircle, Home, LayoutTemplate, LogOut, Mail, Menu, Moon,
-  PenLine, Plus, Search, Send, Settings, ShieldCheck, Sun, X,
+  PenLine, Plus, Search, Send, Settings, ShieldCheck, Sun, X, Target,
 } from 'lucide-react'
 import { AppLogo, Wordmark } from './AppLogo'
 import { useAuth } from './AuthContext'
@@ -20,7 +20,7 @@ import './shell/shell.css'
 const EDITOR_ROUTES = /^\/(cv|letters)\/(new|\d+\/edit)\/?$/
 const RAIL_KEY = 'sh-rail'
 
-const WIDE_ROUTES = /^\/(cv\/templates|cv\/new|cv\/\d+(\/edit)?|letters\/new|letters\/templates|letters\/\d+(\/edit)?|applications)\/?$/
+const WIDE_ROUTES = /^\/(cv\/templates|cv\/new|cv\/\d+(\/edit)?|letters\/new|letters\/templates|letters\/\d+(\/edit)?|applications|tailor)\/?$/
 
 const NAV = [
   { to: '/', label: 'Home', short: 'Home', icon: Home, end: true },
@@ -198,6 +198,7 @@ export function Layout() {
               const Icon = item.icon
               return <NavLink key={item.to} to={item.to} end={item.end} className={linkClass} title={rail ? item.label : undefined}><Icon size={18} /> <span className="sh-label">{item.label}</span></NavLink>
             })}
+            <NavLink to="/tailor" className={linkClass} title={rail ? 'Tailor to a job' : undefined}><Target size={18} /> <span className="sh-label">Tailor to a job</span></NavLink>
             <div className="sh-nav__label">Library</div>
             <NavLink to="/cv/templates" className={linkClass} title={rail ? 'CV templates' : undefined}><LayoutTemplate size={18} /> <span className="sh-label">CV templates</span></NavLink>
             <NavLink to="/letters/templates" className={linkClass} title={rail ? 'Letter templates' : undefined}><PenLine size={18} /> <span className="sh-label">Letter templates</span></NavLink>
@@ -247,6 +248,7 @@ export function Layout() {
             <div className="sh-sheet__backdrop" onClick={() => setMoreOpen(false)} />
             <div className="sh-sheet__panel">
               <div className="sh-sheet__user"><span className="sh-avatar">{initialsOf(user)}</span><span>{user?.email}</span></div>
+              <Link to="/tailor" className="sh-link"><Target size={18} /> Tailor CV to a job</Link>
               <Link to="/compose" className="sh-link"><Send size={18} /> Email</Link>
               <Link to="/cv/templates" className="sh-link"><LayoutTemplate size={18} /> CV templates</Link>
               <Link to="/letters/templates" className="sh-link"><PenLine size={18} /> Letter templates</Link>

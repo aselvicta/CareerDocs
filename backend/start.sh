@@ -7,4 +7,6 @@ python manage.py migrate --noinput
 python manage.py ensure_admins || true
 # Privacy policy promises activity logs are kept for 12 months at most.
 python manage.py prune_activity --days 365 || true
-exec gunicorn docs_generator.wsgi:application --bind "0.0.0.0:${PORT:-8000}"
+# AI calls (CV import, tailoring) can take up to ~2.5 minutes: allow 180s, and use threads so one
+# slow request does not block everyone else on the single free-tier worker.
+exec gunicorn docs_generator.wsgi:application --bind "0.0.0.0:${PORT:-8000}" --timeout 180 --threads 4

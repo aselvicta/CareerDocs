@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Briefcase, CalendarClock, Check, FileText, FileUp, PenLine, Plus } from 'lucide-react'
+import { ArrowRight, Briefcase, CalendarClock, Check, FileText, FileUp, PenLine, Plus, Target } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../AuthContext'
 import { CVDocument } from '../cv/CVDocument'
@@ -56,6 +56,10 @@ export function Dashboard() {
           <span className="home-action__icon"><FileUp size={20} /></span>
           <span><strong>Import a CV</strong><small>Upload Word or PDF</small></span>
         </button>
+        <Link to="/tailor" className="home-action">
+          <span className="home-action__icon"><Target size={20} /></span>
+          <span><strong>Tailor CV to a job</strong><small>Link, text, PDF or photo</small></span>
+        </Link>
         <Link to="/letters/templates" className="home-action">
           <span className="home-action__icon"><PenLine size={20} /></span>
           <span><strong>Write a cover letter</strong><small>Matches your CV</small></span>

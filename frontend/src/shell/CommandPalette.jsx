@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
-  Briefcase, FileText, FileUp, Home, LayoutTemplate, Mail, Moon, PenLine, Plus, Search, Send, Settings, ShieldCheck,
+  Briefcase, FileText, FileUp, Home, LayoutTemplate, Mail, Moon, PenLine, Plus, Search, Send, Settings, ShieldCheck, Target,
 } from 'lucide-react'
 import { api } from '../api'
 
@@ -40,6 +40,7 @@ export function CommandPalette({ open, onClose, actions, isStaff }) {
     const base = [
       { group: 'Create', icon: Plus, label: 'New CV from a template', run: () => navigate('/cv/templates'), keys: 'create new cv resume' },
       { group: 'Create', icon: FileUp, label: 'Import a CV from Word or PDF', run: actions.openImport, keys: 'import upload docx pdf word' },
+      { group: 'Create', icon: Target, label: 'Tailor a CV to a job advert', run: () => navigate('/tailor'), keys: 'tailor job advert match ats description' },
       { group: 'Create', icon: PenLine, label: 'New cover letter', run: () => navigate('/letters/templates'), keys: 'letter cover new' },
       { group: 'Create', icon: Briefcase, label: 'Track a job application', run: () => navigate('/applications/new'), keys: 'job application track add' },
       { group: 'Create', icon: Send, label: 'Write an email with AI', run: actions.openEmailWriter, keys: 'email ai write' },

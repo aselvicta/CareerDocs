@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sparkles, Target, Plus, Trash2, Camera, X, FileDown, FileCheck2 } from 'lucide-react'
 import { api } from '../api'
 import { useToast } from '../ToastContext'
@@ -234,6 +234,16 @@ export function CVForm() {
 
       {tab === 'match' && (
         <div className="ed-match">
+          {isEdit && (
+            <div className="banner">
+              <Target size={18} />
+              <div className="banner__text">
+                <strong>Want AI to make the changes for you?</strong>
+                Tailor this CV from a job link, file or photo, review every change, and save it as a new copy.{' '}
+                <Link to={`/tailor?cv=${id}`}>Tailor to a job</Link>
+              </div>
+            </div>
+          )}
           <p className="ed-lead">Paste a job advert. AI compares it with this CV and tells you what to change, and how an applicant tracking system is likely to score it.</p>
           <Field label="Job description" wide>
             <textarea className="form-control" rows={9} value={jobDesc} onChange={e => setJobDesc(e.target.value)} placeholder="Paste the full job description here..." />

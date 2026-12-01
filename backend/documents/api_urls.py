@@ -43,6 +43,8 @@ urlpatterns = [
     path('ai/tailor-cv/', api_views.api_ai_tailor_cv),
     path('ai/tailor-letter/', api_views.api_ai_tailor_letter),
     path('ai/ats/', api_views.api_ai_ats),
+    path('tailor/advert/', api_views.api_tailor_advert),
+    path('tailor/run/', api_views.api_tailor_run),
     path('applications/', api_views.api_applications),
     path('applications/<int:pk>/', api_views.api_application_detail),
     path('applications/<int:pk>/mark-sent/', api_views.api_application_mark_sent),

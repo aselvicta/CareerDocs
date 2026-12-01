@@ -88,6 +88,48 @@ def _call_deepseek(system_prompt: str, user_content: str, max_tokens: int = 1500
         return ''
 
 
+class AIUnavailable(Exception):
+    """No API key, or the model did not return usable JSON."""
+
+
+def call_deepseek_json(system_prompt: str, user_content: str, max_tokens: int = 4000,
+                       temperature: float = 0.2, timeout: int = 150) -> dict:
+    """JSON-mode chat call. Returns the parsed object or raises AIUnavailable."""
+    api_key = getattr(settings, 'DOCS_GENERATOR_API_KEY', None) or ''
+    if not api_key:
+        raise AIUnavailable('AI is not configured on this server.')
+    payload = {
+        'model': 'deepseek-chat',
+        'messages': [
+            {'role': 'system', 'content': system_prompt + NO_DASH_RULE},
+            {'role': 'user', 'content': user_content},
+        ],
+        'response_format': {'type': 'json_object'},
+        'max_tokens': max_tokens,
+        'temperature': temperature,
+    }
+    req = urllib.request.Request(
+        DEEPSEEK_URL, data=json.dumps(payload).encode('utf-8'), method='POST',
+        headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {api_key}'},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            result = json.loads(resp.read().decode())
+        content = (result.get('choices') or [{}])[0].get('message', {}).get('content', '')
+        content = re.sub(r'^```(?:json)?|```$', '', content.strip(), flags=re.M).strip()
+        data = json.loads(content)
+    except urllib.error.HTTPError as e:
+        body = e.read().decode(errors='replace') if e.fp else ''
+        logger.warning('DeepSeek JSON HTTP error %s: %s', e.code, body[:500])
+        raise AIUnavailable('The AI service did not respond. Try again in a minute.') from e
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as e:
+        logger.warning('DeepSeek JSON call failed: %s', e)
+        raise AIUnavailable('The AI service did not respond. Try again in a minute.') from e
+    if not isinstance(data, dict):
+        raise AIUnavailable('The AI returned an unexpected answer. Try again.')
+    return data
+
+
 def deepseek_enhance_text(context: str, current_text: str, field_hint: str = '') -> str:
     """
     Ask DeepSeek to improve/professionalize the given text.
@@ -222,6 +264,7 @@ def deepseek_help_answer(question: str) -> str:
 - Create and edit CVs (resumes) with multiple templates (Classic, Modern, Minimal, Professional)
 - Create and edit professional letters: Cover Letter, Internship Application, Job Application, Recommendation Letter, Resignation Letter
 - Use AI to enhance CV sections (summary, experience, education, skills) and to generate or improve letter text
+- Tailor a CV to a job ("Tailor to a job" in the sidebar, or on a CV's page): pick or upload a CV, give the job advert as a link, pasted text, a PDF or Word file, or a photo or screenshot, then review each AI change (turn it on or off, or edit it) and save the result as a new CV. The original CV is never changed. It shows a keyword match score before and after, and lists requirements the CV does not show.
 - Export documents as PDF or Word (.docx)
 - Compose and send emails with attachments (CVs, letters, or uploaded files from device)
 - Use an AI email assistant to draft full emails from a situation description

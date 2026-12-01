@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
 from django.db.models import Count, Q
 from django.utils import timezone
-from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.decorators import parser_classes
 from django.views.decorators.http import require_POST, require_GET
 from django.views.decorators.csrf import ensure_csrf_cookie, csrf_exempt
@@ -38,6 +38,8 @@ from .services.deepseek import (
 from .services.export_pdf import build_cv_pdf, build_letter_pdf
 from .services.export_docx import build_cv_docx, build_letter_docx
 from .services import cv_import
+from .services import job_advert, tailor as tailor_service
+from .services.deepseek import AIUnavailable
 from .catalog import TEMPLATE_IDS
 from .serializers import CVPreviewSerializer
 
@@ -1043,6 +1045,70 @@ def api_cv_import(request):
         'method': method,
         'found': found,
     }, status=status.HTTP_201_CREATED)
+
+
+# ---------- Tailor a CV to one job ----------
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
+def api_tailor_advert(request):
+    """
+    Read a job advert from {url}, {text} or a multipart `file` (PDF, DOCX, TXT, HTML).
+    Images are OCR'd in the browser and arrive as text. Returns {text, source, job}.
+    """
+    upload = request.FILES.get('file')
+    url = (request.data.get('url') or '').strip()
+    text = (request.data.get('text') or '').strip()
+    source = 'text'
+    try:
+        if upload:
+            text, source = job_advert.read_file(upload), 'file'
+        elif url:
+            page = job_advert.fetch_url(url)
+            text, source = page['text'], page['source']
+        else:
+            text = job_advert.tidy(text)[:job_advert.MAX_TEXT]
+            if len(text) < job_advert.MIN_TEXT:
+                raise job_advert.AdvertError('Paste the full advert: the role, what you would do and what they ask for.')
+        job = job_advert.analyze(text)
+    except job_advert.AdvertError as exc:
+        return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    except AIUnavailable as exc:
+        return Response({'error': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    return Response({'text': text, 'source': source, 'job': job})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def api_tailor_run(request):
+    """
+    Body: {cv_id, job_text, job?}. Returns reviewable changes; nothing is saved.
+    The client applies the accepted ones and saves a new CV through POST /cvs/.
+    """
+    cv = CV.objects.filter(user=request.user, pk=request.data.get('cv_id')).first()
+    if not cv:
+        return Response({'error': 'Choose one of your CVs first.'}, status=status.HTTP_400_BAD_REQUEST)
+    job_text = job_advert.tidy(request.data.get('job_text') or '')[:job_advert.MAX_TEXT]
+    if len(job_text) < job_advert.MIN_TEXT:
+        return Response({'error': 'Add the job advert first.'}, status=status.HTTP_400_BAD_REQUEST)
+    cv_data = CVSerializer(cv).data
+    if not (cv_data.get('summary') or cv_data.get('experience_structured') or cv_data.get('experience')
+            or cv_data.get('projects')):
+        return Response({'error': 'This CV is almost empty. Add your experience or a summary, then tailor it.'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    try:
+        job = request.data.get('job')
+        if not isinstance(job, dict) or not job.get('keywords'):
+            job = job_advert.analyze(job_text)
+        result = tailor_service.tailor(cv_data, job, job_text)
+    except job_advert.AdvertError as exc:
+        return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    except AIUnavailable as exc:
+        return Response({'error': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    if not result['changes']:
+        return Response({'error': 'The AI did not suggest any changes. Try again, or check the advert text.'},
+                        status=status.HTTP_502_BAD_GATEWAY)
+    return Response({'job': job, **result})
 
 
 # ---------- Home + search ----------
