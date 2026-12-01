@@ -117,7 +117,9 @@ export function ApplicationDetail() {
               : <Link to="/cv" className="dv-item dv-item--plain"><Plus size={17} /><span>Attach a CV in Edit</span></Link>}
             {app.letter
               ? <Link to={`/letters/${app.letter}`} className="dv-item dv-item--plain"><Mail size={17} /><span>{app.letter_title || 'Cover letter'}</span></Link>
-              : <Link to={`/letters/templates`} className="dv-item dv-item--plain"><Plus size={17} /><span>Write a cover letter</span></Link>}
+              : app.cv
+                ? <Link to={`/letters/new?application=${app.id}&cv=${app.cv}${app.job_description ? '&auto=1' : ''}`} className="dv-item dv-item--plain"><Plus size={17} /><span>{app.job_description ? 'Write the cover letter (drafted from the advert)' : 'Write a cover letter'}</span></Link>
+                : <Link to={`/letters/templates`} className="dv-item dv-item--plain"><Plus size={17} /><span>Write a cover letter</span></Link>}
           </section>
         </div>
       </div>

@@ -39,6 +39,8 @@ class CV(models.Model):
     references = models.JSONField(default=list, blank=True)            # [{name, title, company, email, phone}]
     # Share
     share_token = models.CharField(max_length=32, unique=True, null=True, blank=True)
+    # File name of the user's own Word file when they chose to keep its design (blob in CVSourceFile).
+    source_name = models.CharField(max_length=200, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -46,6 +48,18 @@ class CV(models.Model):
         ordering = ['-updated_at']
         verbose_name = 'CV'
         verbose_name_plural = 'CVs'
+
+
+class CVSourceFile(models.Model):
+    """
+    The user's own .docx, kept so we can export edits in their design. Separate table so CV
+    queries never load the blob. `snapshot` holds the CV fields as read from this file: export
+    compares them with the CV's current fields and rewrites only the text that changed.
+    """
+    cv = models.OneToOneField(CV, on_delete=models.CASCADE, related_name='source_file')
+    data = models.BinaryField()
+    snapshot = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class CVRevision(models.Model):
@@ -79,6 +93,8 @@ class Application(models.Model):
     cv = models.ForeignKey(CV, on_delete=models.SET_NULL, null=True, blank=True, related_name='applications')
     letter = models.ForeignKey('Letter', on_delete=models.SET_NULL, null=True, blank=True, related_name='applications')
     notes = models.TextField(blank=True)
+    # The advert text (from Tailor to a job), reused to write the matching cover letter.
+    job_description = models.TextField(blank=True, default='')
     # Last email sent for this job from CareerDocs. Gmail ids let us find the conversation later.
     email_sent_at = models.DateTimeField(null=True, blank=True)
     # careerdocs = our SMTP, gmail_api = connected Gmail, gmail_compose = user sent it in Gmail themselves

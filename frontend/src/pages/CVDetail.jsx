@@ -6,6 +6,7 @@ import { useToast } from '../ToastContext'
 import { CVDocument } from '../cv/CVDocument'
 import { ScaledDoc } from '../cv/ScaledDoc'
 import { getTemplate } from '../cv/templates'
+import { downloadOriginal, skippedSummary } from '../cv/originalFormat'
 import '../cv/studio.css'
 
 export function CVDetail() {
@@ -14,6 +15,7 @@ export function CVDetail() {
   const [cv, setCv] = useState(null)
   const [loading, setLoading] = useState(true)
   const [downloading, setDownloading] = useState(null)
+  const [skipped, setSkipped] = useState([])
   const [duplicating, setDuplicating] = useState(false)
   const [revisions, setRevisions] = useState([])
   const [revisionsOpen, setRevisionsOpen] = useState(false)
@@ -49,6 +51,22 @@ export function CVDetail() {
     try {
       await downloadExport(`/cvs/${id}/export/${format}/`, filename)
       addToast('Download started.', 'success')
+    } catch (e) {
+      addToast(e?.message || 'Download failed.', 'error')
+    } finally {
+      setDownloading(null)
+    }
+  }
+
+  async function handleOriginal() {
+    setDownloading('original')
+    try {
+      const report = await downloadOriginal(cv)
+      const msg = skippedSummary(report)
+      if (msg) {
+        addToast(msg, 'warning')
+        setSkipped(report.skipped)
+      } else addToast('Download started.', 'success')
     } catch (e) {
       addToast(e?.message || 'Download failed.', 'error')
     } finally {
@@ -123,8 +141,19 @@ export function CVDetail() {
           <section className="dv-card">
             <h2>Export</h2>
             <Link to={`/print/cv/${id}`} className="dv-item"><FileDown size={17} /><span><strong>PDF</strong><small>Pixel exact, selectable text</small></span></Link>
+            {cv.source_name && (
+              <button type="button" className="dv-item" onClick={handleOriginal} disabled={!!downloading}>
+                <FileText size={17} /><span><strong>{downloading === 'original' ? 'Preparing...' : 'Word, in my own design'}</strong><small>Your file ({cv.source_name}) with your latest wording</small></span>
+              </button>
+            )}
+            {skipped.length > 0 && (
+              <div className="dv-note dv-skipped">
+                <strong>Not placed in your Word file:</strong>
+                <ul>{skipped.map(s => <li key={s.label}><b>{s.label}</b>: {s.reason}</li>)}</ul>
+              </div>
+            )}
             <button type="button" className="dv-item" onClick={() => handleExport('docx', `${fileBase}_CV.docx`)} disabled={!!downloading}>
-              <FileText size={17} /><span><strong>{downloading === 'docx' ? 'Preparing...' : 'Word (.docx)'}</strong><small>Editable in Word or Google Docs</small></span>
+              <FileText size={17} /><span><strong>{downloading === 'docx' ? 'Preparing...' : cv.source_name ? 'Word, CareerDocs template' : 'Word (.docx)'}</strong><small>Editable in Word or Google Docs</small></span>
             </button>
             <button type="button" className="dv-item" onClick={() => navigate(`/compose?cv=${id}`)}>
               <Mail size={17} /><span><strong>Send by email</strong><small>From your Gmail, as a PDF</small></span>

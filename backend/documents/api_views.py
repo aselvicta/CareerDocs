@@ -2,6 +2,7 @@
 REST API for React frontend. Token auth (Header: Authorization: Token <key>).
 """
 import json
+import re
 
 from django.contrib.auth import login, logout, authenticate
 from django.contrib.auth.password_validation import validate_password
@@ -21,9 +22,10 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework.authtoken.models import Token
 from accounts.models import User, Profile
-from .models import CV, Letter, CVRevision, LetterRevision, Application, GmailAccount
+from .models import CV, Letter, CVRevision, LetterRevision, Application, GmailAccount, CVSourceFile
 from .serializers import (
-    CVSerializer, LetterSerializer, ApplicationSerializer, CVListSerializer, LetterListSerializer,
+    CVSerializer, LetterSerializer, ApplicationSerializer, ApplicationListSerializer, CVListSerializer,
+    LetterListSerializer,
 )
 from .services.deepseek import (
     deepseek_enhance_text,
@@ -34,9 +36,11 @@ from .services.deepseek import (
     deepseek_tailor_cv,
     deepseek_tailor_cover_letter,
     deepseek_ats_analyze,
+    deepseek_cover_letter_from_cv,
 )
 from .services.export_pdf import build_cv_pdf, build_letter_pdf
 from .services.export_docx import build_cv_docx, build_letter_docx
+from .services import docx_format
 from .services import cv_import
 from .services import job_advert, tailor as tailor_service
 from .services.deepseek import AIUnavailable
@@ -334,6 +338,10 @@ def api_cv_list_create(request):
     ser.is_valid(raise_exception=True)
     cv = ser.save(user=request.user)
     CVRevision.objects.create(cv=cv, snapshot=_cv_snapshot(cv))
+    # Tailored copies keep the user's own Word design: {"source_from": <their CV id>}.
+    src = request.data.get('source_from')
+    if src:
+        _copy_source(CV.objects.filter(user=request.user, pk=src).first(), cv)
     return Response(CVSerializer(cv).data, status=status.HTTP_201_CREATED)
 
 
@@ -355,6 +363,51 @@ def api_cv_detail(request, pk):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def _copy_source(src, dst):
+    """Give `dst` its own copy of `src`'s Word file (deleting one CV never breaks another)."""
+    if not src or not src.source_name:
+        return
+    sf = CVSourceFile.objects.filter(cv=src).first()
+    if not sf:
+        return
+    CVSourceFile.objects.update_or_create(cv=dst, defaults={'data': bytes(sf.data), 'snapshot': sf.snapshot})
+    CV.objects.filter(pk=dst.pk).update(source_name=src.source_name)
+    dst.source_name = src.source_name
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def api_cv_export_original(request, pk):
+    """
+    The CV in the user's own Word design: their uploaded .docx with changed text swapped in.
+    ?check=1 returns only the report ({applied, skipped}) so the app can say what was not placed.
+    """
+    cv = CV.objects.filter(user=request.user, pk=pk).first()
+    if not cv:
+        return Response(status=status.HTTP_404_NOT_FOUND)
+    sf = CVSourceFile.objects.filter(cv=cv).first()
+    if not sf:
+        return Response({'error': 'This CV has no Word file of yours saved. Import a .docx with "Keep my design" on.'},
+                        status=status.HTTP_404_NOT_FOUND)
+    data = CVSerializer(cv).data
+    design = cv.design or {}
+    try:
+        content, report = docx_format.render(bytes(sf.data), sf.snapshot, data,
+                                             section_order_changed=bool(design.get('section_order')))
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception('Original-format export failed for CV %s', cv.pk)
+        return Response({'error': 'We could not build your Word file. Download a CareerDocs template instead.'},
+                        status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    if request.query_params.get('check'):
+        return Response(report)
+    from django.http import HttpResponse
+    base = re.sub(r'[^\w\- ]+', '', (cv.title or cv.full_name or 'CV')).strip().replace(' ', '_') or 'CV'
+    resp = HttpResponse(content, content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+    resp['Content-Disposition'] = f'attachment; filename="{base[:80]}.docx"'
+    return resp
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def api_cv_duplicate(request, pk):
@@ -369,6 +422,7 @@ def api_cv_duplicate(request, pk):
     ser = CVSerializer(data=data)
     ser.is_valid(raise_exception=True)
     new_cv = ser.save(user=request.user)
+    _copy_source(cv, new_cv)
     return Response(CVSerializer(new_cv).data, status=status.HTTP_201_CREATED)
 
 
@@ -669,13 +723,22 @@ def api_ai_tailor_cv(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def api_ai_tailor_letter(request):
-    """Generate tailored cover letter body from CV summary + job description."""
+    """
+    Generate a tailored cover letter body. With cv_id the whole CV is used (best); otherwise
+    cv_summary (free text). Optional: company, recipient, job_title.
+    """
     cv_summary = (request.data.get('cv_summary') or '').strip()
     job_description = (request.data.get('job_description') or '').strip()
     company = (request.data.get('company') or '').strip()
     recipient = (request.data.get('recipient') or '').strip()
     if not job_description:
         return Response({'error': 'job_description required'}, status=400)
+    cv = CV.objects.filter(user=request.user, pk=request.data.get('cv_id')).first() if request.data.get('cv_id') else None
+    if cv:
+        result = deepseek_cover_letter_from_cv(
+            CVSerializer(cv).data, job_description, company,
+            (request.data.get('job_title') or '').strip(), recipient)
+        return Response({'body': result or 'Could not generate letter. Try again.'})
     if not cv_summary:
         return Response({'error': 'cv_summary required'}, status=400)
     result = deepseek_tailor_cover_letter(cv_summary, job_description, company, recipient)
@@ -714,13 +777,13 @@ def api_applications(request):
         apps = (
             Application.objects.filter(user=request.user)
             .select_related('cv', 'letter')
-            .defer(*[f'cv__{f}' for f in _HEAVY_CV_FIELDS], 'letter__body')
+            .defer(*[f'cv__{f}' for f in _HEAVY_CV_FIELDS], 'letter__body', 'job_description')
         )
         apps = _search_sort(request, apps, ('job_title', 'company', 'notes'))
         st = request.query_params.get('status')
         if st:
             apps = apps.filter(status__in=st.split(','))
-        return _list_response(request, apps, ApplicationSerializer)
+        return _list_response(request, apps, ApplicationListSerializer)
     data = request.data.copy()
     cv_id = data.get('cv')
     letter_id = data.get('letter')
@@ -1020,6 +1083,13 @@ def api_cv_import(request):
     upload = request.FILES.get('file')
     if not upload:
         return Response({'error': 'Choose a Word (.docx) or PDF file to import.'}, status=status.HTTP_400_BAD_REQUEST)
+    keep = str(request.data.get('keep_format') or '').lower() in ('1', 'true', 'yes')
+    raw = b''
+    if keep and upload.size <= cv_import.MAX_BYTES:
+        raw = upload.read()
+        upload.seek(0)
+        if raw[:2] != b'PK':  # only Word files can be edited in place
+            raw = b''
     try:
         fields, method = cv_import.import_cv(upload)
     except cv_import.ImportError_ as exc:
@@ -1039,6 +1109,10 @@ def api_cv_import(request):
         ser.is_valid(raise_exception=True)
     cv = ser.save(user=request.user)
     CVRevision.objects.create(cv=cv, snapshot=_cv_snapshot(cv))
+    if raw:
+        CVSourceFile.objects.create(cv=cv, data=raw, snapshot=docx_format.snapshot(CVSerializer(cv).data))
+        cv.source_name = (upload.name or 'CV.docx')[:200]
+        cv.save(update_fields=['source_name'])
     found = [k for k in ('experience_structured', 'education_structured', 'skills_structured') if fields.get(k)]
     return Response({
         'cv': CVSerializer(cv, context={'request': request}).data,

@@ -79,10 +79,10 @@ class CVSerializer(DesignMixin, serializers.ModelSerializer):
             'experience', 'education', 'skills',
             'experience_structured', 'education_structured', 'skills_structured',
             'certifications', 'projects', 'languages', 'awards', 'references',
-            'share_token', 'share_url',
+            'share_token', 'share_url', 'source_name',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['created_at', 'updated_at', 'share_token']
+        read_only_fields = ['created_at', 'updated_at', 'share_token', 'source_name']
 
 
 class ApplicationSerializer(serializers.ModelSerializer):
@@ -96,16 +96,25 @@ class ApplicationSerializer(serializers.ModelSerializer):
     def get_letter_title(self, obj):
         return obj.letter.title if obj.letter else None
 
+    def validate_job_description(self, value):
+        return (value or '')[:20000]
+
     class Meta:
         model = Application
         fields = [
             'id', 'job_title', 'company', 'job_url', 'deadline', 'status', 'status_display',
-            'cv', 'cv_title', 'letter', 'letter_title', 'notes',
+            'cv', 'cv_title', 'letter', 'letter_title', 'notes', 'job_description',
             'email_sent_at', 'email_sent_via', 'email_sent_from', 'email_sent_to', 'email_subject', 'gmail_thread_id',
             'created_at', 'updated_at',
         ]
         read_only_fields = ['created_at', 'updated_at', 'email_sent_at', 'email_sent_via', 'email_sent_from', 'email_sent_to',
                             'email_subject', 'gmail_thread_id']
+
+
+class ApplicationListSerializer(ApplicationSerializer):
+    """Board and lists: everything except the (long) advert text."""
+    class Meta(ApplicationSerializer.Meta):
+        fields = [f for f in ApplicationSerializer.Meta.fields if f != 'job_description']
 
 
 class LetterSerializer(DesignMixin, serializers.ModelSerializer):

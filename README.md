@@ -20,6 +20,7 @@ Writing a strong CV or cover letter takes time, and formatting it well takes eve
 - Design controls for accent color, font, spacing, section order, hidden sections, and an optional profile photo.
 - Live preview that updates while editing.
 - Import an existing CV from a Word or PDF file and have it organized into editable sections automatically.
+- Keep your own design: for Word files, choose "Keep my Word design" and download edited or tailored versions as your own .docx, with your fonts, layout and bullets, while only the wording changes. Anything that cannot be placed in your layout (a newly added role, a new section order) is listed rather than guessed.
 - Version history, allowing users to restore an earlier version of a CV at any time.
 
 ### Letter Generator
@@ -32,7 +33,7 @@ Writing a strong CV or cover letter takes time, and formatting it well takes eve
 
 - **Enhance:** improves the wording of any section to sound clearer and more professional.
 - **Suggest alternatives:** offers different ways to phrase a sentence until it feels right.
-- **Tailor to a job:** pick a saved CV or upload one, then give the job advert as a link, pasted text, a PDF or Word file, or a photo or screenshot. AI rewrites the headline, summary, bullet points, project descriptions, skills and section order for that job using only facts already in the CV. Every change is shown as a before and after diff that can be accepted, rejected or edited, with a live preview and a keyword match score. Invented figures and skills not found in the CV are flagged, and requirements the CV does not show are listed separately. The result is saved as a new CV (the original stays untouched) and can be added to the application tracker.
+- **Tailor to a job:** pick a saved CV or upload one, then give the job advert as a link, pasted text, a PDF or Word file, or a photo or screenshot. AI rewrites the headline, summary, bullet points, project descriptions, skills and section order for that job using only facts already in the CV. Every change is shown as a before and after diff that can be accepted, rejected or edited, with a live preview and a keyword match score. Invented figures and skills not found in the CV are flagged, and requirements the CV does not show are listed separately. The result is saved as a new CV (the original stays untouched), can be downloaded in the user's own Word design, and can be added to the application tracker with the advert. One click then opens the cover letter editor with the job filled in and a first draft already written from the advert and the full tailored CV; saving it attaches the letter to the application.
 - **ATS check:** compares a CV against a job description and highlights how to improve its chances with applicant tracking systems.
 - **Email writer:** drafts a professional email from a brief description of what the user needs to say.
 - **Help chat:** an in-app assistant that answers questions about using the platform.

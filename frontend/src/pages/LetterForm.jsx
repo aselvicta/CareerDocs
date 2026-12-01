@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { FileDown, Sparkles, Target } from 'lucide-react'
+import { Briefcase, FileDown, Sparkles, Target } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../AuthContext'
 import { useToast } from '../ToastContext'
@@ -38,6 +38,10 @@ export function LetterForm() {
   const urlTemplate = TEMPLATE_IDS.includes(searchParams.get('template')) ? searchParams.get('template') : null
   const urlAccent = /^#[0-9a-f]{6}$/i.test(searchParams.get('accent') || '') ? searchParams.get('accent') : null
   const fromCv = searchParams.get('cv')
+  // Coming from "Tailor to a job": the advert is on the application (or in router state) and the
+  // first draft is written straight away from the whole tailored CV.
+  const appId = isEdit ? null : searchParams.get('application')
+  const autoWrite = !isEdit && searchParams.get('auto') === '1'
 
   const [form, setForm] = useState(() => ({ ...EMPTY, template: urlTemplate || 'classic', design: urlAccent ? { accent: urlAccent } : {} }))
   const [loading, setLoading] = useState(isEdit)
@@ -49,7 +53,11 @@ export function LetterForm() {
   const [alternatives, setAlternatives] = useState('')
   const [jobDesc, setJobDesc] = useState('')
   const [cvSummary, setCvSummary] = useState('')
+  const [cvSummaryEdited, setCvSummaryEdited] = useState(false)
   const [cvs, setCvs] = useState([])
+  const [jobCtx, setJobCtx] = useState(() => (isEdit ? null : location.state?.tailorJob || null)) // {text, job_title, company}
+  const [autoState, setAutoState] = useState(autoWrite ? 'waiting' : null) // waiting | writing | done | failed
+  const autoRan = useRef(false)
 
   useEffect(() => {
     if (isEdit) {
@@ -79,6 +87,52 @@ export function LetterForm() {
       api.get('/profile/').then(fill).catch(() => fill({}))
     }
   }, [id, isEdit, navigate, fromCv, urlTemplate, user?.email, user?.username])
+
+  useEffect(() => {
+    if (!appId) return
+    api.get(`/applications/${appId}/`).then(app => setJobCtx(prev => ({
+      text: app.job_description || prev?.text || '',
+      job_title: app.job_title || prev?.job_title || '',
+      company: app.company || prev?.company || '',
+    }))).catch(() => {})
+  }, [appId])
+
+  // Fill company, title and the advert once we know the job.
+  useEffect(() => {
+    if (!jobCtx) return
+    if (jobCtx.text) setJobDesc(prev => prev || jobCtx.text)
+    setForm(prev => ({
+      ...prev,
+      letter_type: 'cover',
+      company: prev.company || jobCtx.company || '',
+      title: prev.title || ['Cover letter', [jobCtx.job_title, jobCtx.company].filter(Boolean).join(' at ')].filter(Boolean).join(' - ').slice(0, 200),
+    }))
+  }, [jobCtx])
+
+  const writeFromJob = useCallback(async () => {
+    if (!jobCtx?.text || !fromCv) return
+    setAutoState('writing')
+    try {
+      const data = await api.post('/ai/tailor-letter/', {
+        cv_id: fromCv, job_description: jobCtx.text, job_title: jobCtx.job_title || '',
+        company: jobCtx.company || '', recipient: '',
+      })
+      if (data.body && !/^Could not/.test(data.body)) {
+        setForm(prev => ({ ...prev, body: data.body }))
+        setDirty(true)
+        setAutoState('done')
+      } else setAutoState('failed')
+    } catch {
+      setAutoState('failed')
+    }
+  }, [jobCtx, fromCv])
+
+  useEffect(() => {
+    if (autoState === 'waiting' && jobCtx?.text && fromCv && !autoRan.current) {
+      autoRan.current = true
+      writeFromJob()
+    }
+  }, [autoState, jobCtx, fromCv, writeFromJob])
 
   useEffect(() => {
     if (tab === 'match' && !cvs.length) api.get('/cvs/?limit=20').then(setCvs).catch(() => {})
@@ -120,11 +174,12 @@ export function LetterForm() {
 
   async function tailor() {
     if (!jobDesc.trim()) { addToast('Paste the job description first.', 'warning'); return }
-    if (!cvSummary.trim()) { addToast('Add your background, or pick one of your CVs.', 'warning'); return }
+    if (!cvSummary.trim() && !fromCv) { addToast('Add your background, or pick one of your CVs.', 'warning'); return }
     setAiLoading('tailor')
     try {
       const data = await api.post('/ai/tailor-letter/', {
-        cv_summary: cvSummary.trim(), job_description: jobDesc.trim(),
+        ...(fromCv && !cvSummaryEdited ? { cv_id: fromCv } : { cv_summary: cvSummary.trim() }),
+        job_description: jobDesc.trim(), job_title: jobCtx?.job_title || '',
         company: form.company || '', recipient: form.recipient_name || '',
       })
       if (data.body) { update('body', data.body); setTab('content'); addToast('Letter tailored to the advert.', 'success') }
@@ -137,12 +192,13 @@ export function LetterForm() {
     setSaving(true)
     try {
       const data = isEdit ? await api.patch(`/letters/${id}/`, form) : await api.post('/letters/', form)
+      if (!isEdit && appId) await api.patch(`/applications/${appId}/`, { letter: data.id }).catch(() => {})
       setDirty(false)
       addToast(isEdit ? 'Letter saved.' : 'Letter created.', 'success')
       if (then === 'pdf') navigate(`/print/letter/${data.id}`)
       else if (!isEdit) navigate(`/letters/${data.id}/edit`, { replace: true })
     } catch (err) { addToast(err?.message || 'Save failed', 'error') } finally { setSaving(false) }
-  }, [saving, form, isEdit, id, addToast, navigate])
+  }, [saving, form, isEdit, id, appId, addToast, navigate])
 
   const previewDoc = useMemo(() => <LetterDocument letter={form} template={form.template} design={form.design} />, [form])
 
@@ -184,15 +240,16 @@ export function LetterForm() {
             <textarea className="form-control" rows={7} value={jobDesc} onChange={e => setJobDesc(e.target.value)} placeholder="Paste the full job description..." />
           </Field>
           <Field label="Your background" wide hint={cvs.length ? 'Or fill it from one of your CVs below.' : undefined}>
-            <textarea className="form-control" rows={4} value={cvSummary} onChange={e => setCvSummary(e.target.value)} placeholder="Your CV profile, or a few lines about your experience" />
+            <textarea className="form-control" rows={4} value={cvSummary} onChange={e => { setCvSummary(e.target.value); setCvSummaryEdited(true) }} placeholder="Your CV profile, or a few lines about your experience" />
           </Field>
           {cvs.length > 0 && (
             <div className="ed-row" style={{ marginBottom: '1rem' }}>
               {cvs.slice(0, 6).map(c => (
                 <button key={c.id} type="button" className="btn btn-ghost btn--sm"
-                  onClick={() => api.get(`/cvs/${c.id}/`).then(full => setCvSummary(
-                    [full.summary, ...(full.experience_structured || []).map(e => [e.role, e.company, e.bullets].filter(Boolean).join(': '))].filter(Boolean).join('\n'),
-                  ))}>
+                  onClick={() => api.get(`/cvs/${c.id}/`).then(full => {
+                    setCvSummaryEdited(true)
+                    setCvSummary([full.summary, ...(full.experience_structured || []).map(e => [e.role, e.company, e.bullets].filter(Boolean).join(': '))].filter(Boolean).join('\n'))
+                  })}>
                   Use {c.title}
                 </button>
               ))}
@@ -201,6 +258,20 @@ export function LetterForm() {
           <button type="button" className="btn btn-primary" onClick={tailor} disabled={!!aiLoading}>
             <Target size={16} /> {aiLoading === 'tailor' ? 'Writing...' : 'Write tailored letter'}
           </button>
+        </div>
+      )}
+
+      {tab === 'content' && jobCtx && (
+        <div className="banner">
+          <Briefcase size={18} />
+          <div className="banner__text">
+            <strong>For {jobCtx.job_title || 'this job'}{jobCtx.company ? ` at ${jobCtx.company}` : ''}</strong>
+            {autoState === 'writing' && <span className="lf-writing"><span className="spin-sm" /> Writing your letter from the advert and your tailored CV...</span>}
+            {autoState === 'done' && 'First draft written from the advert and your tailored CV. Read it through and make it sound like you.'}
+            {autoState === 'failed' && <>The draft could not be written. <button type="button" className="tl-link" onClick={writeFromJob}>Try again</button></>}
+            {!autoState && (jobCtx.text ? 'The advert is loaded in the Tailor to a job tab.' : null)}
+            {appId && <> It will be attached to this job on your Applications board when you save.</>}
+          </div>
         </div>
       )}
 
@@ -233,8 +304,8 @@ export function LetterForm() {
             <div className="ed-row ed-row--between">
               <span className="ed-field__hint">{words} words. 250 to 400 is the sweet spot.</span>
               <div className="ed-row">
-                <button type="button" className="btn btn-secondary btn--sm" onClick={generate} disabled={!!aiLoading}>
-                  <Sparkles size={14} /> {aiLoading === 'generate' ? 'Writing...' : form.body ? 'Rewrite with AI' : 'Write a draft with AI'}
+                <button type="button" className="btn btn-secondary btn--sm" onClick={jobCtx?.text && fromCv ? writeFromJob : generate} disabled={!!aiLoading || autoState === 'writing'}>
+                  <Sparkles size={14} /> {aiLoading === 'generate' || autoState === 'writing' ? 'Writing...' : form.body ? 'Rewrite with AI' : 'Write a draft with AI'}
                 </button>
                 <button type="button" className="btn btn-ghost btn--sm" onClick={suggest} disabled={!!aiLoading}>
                   {aiLoading === 'suggest' ? 'Thinking...' : 'Alternative phrasings'}

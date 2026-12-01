@@ -238,6 +238,63 @@ def deepseek_tailor_cover_letter(cv_summary: str, job_description: str, company:
     return _call_deepseek(system_prompt, user_content, max_tokens=800)
 
 
+COVER_FROM_CV_PROMPT = (
+    'You are an expert cover letter writer. Write the BODY of a cover letter for this candidate and this job. '
+    'Structure: (1) a specific opening naming the role and company and the candidate\'s strongest fit, no '
+    '"I am writing to apply" cliche; (2) one or two paragraphs that answer the advert\'s main requirements with '
+    'concrete evidence from the CV (roles, results, tools, projects), using the advert\'s key terms where true; '
+    '(3) a short paragraph on why this employer or role, drawn only from the advert; (4) a confident one or two '
+    'sentence close inviting an interview. 250 to 350 words, first person, warm and professional. '
+    'HONESTY: use only facts in the CV. Never invent experience, employers, numbers or skills. If the advert asks '
+    'for something the CV does not show, do not claim it. '
+    'Output only the body paragraphs separated by blank lines: no salutation, no sign-off, no name, no subject line, '
+    'no placeholders in brackets, no markdown.'
+)
+
+
+def cv_for_letter(cv: dict) -> str:
+    """Readable plain-text version of a CV for the letter prompt."""
+    out = []
+    for k, label in (('full_name', 'Name'), ('headline', 'Headline'), ('location', 'Location')):
+        if cv.get(k):
+            out.append(f'{label}: {cv[k]}')
+    if cv.get('summary'):
+        out.append(f"Profile: {cv['summary']}")
+    for e in cv.get('experience_structured') or []:
+        if isinstance(e, dict) and (e.get('role') or e.get('company')):
+            dates = ' to '.join(x for x in (e.get('start_date'), 'present' if e.get('current') else e.get('end_date')) if x)
+            out.append(f"Role: {e.get('role', '')} at {e.get('company', '')} ({dates})\n{e.get('bullets', '')}")
+    if not cv.get('experience_structured') and cv.get('experience'):
+        out.append(f"Experience:\n{cv['experience']}")
+    for e in cv.get('education_structured') or []:
+        if isinstance(e, dict) and (e.get('degree') or e.get('institution')):
+            out.append(f"Education: {e.get('degree', '')}, {e.get('institution', '')} {e.get('end_date', '')} {e.get('honors', '')}")
+    skills = '; '.join(f"{g.get('category') + ': ' if g.get('category') else ''}{g.get('items', '')}"
+                       for g in cv.get('skills_structured') or [] if isinstance(g, dict) and g.get('items'))
+    if skills or cv.get('skills'):
+        out.append(f"Skills: {skills or cv.get('skills')}")
+    for p in cv.get('projects') or []:
+        if isinstance(p, dict) and p.get('name'):
+            out.append(f"Project: {p['name']} ({p.get('tech', '')}): {p.get('description', '')}")
+    certs = ', '.join(c.get('name', '') for c in cv.get('certifications') or [] if isinstance(c, dict) and c.get('name'))
+    if certs:
+        out.append(f'Certifications: {certs}')
+    return '\n'.join(out)[:9000]
+
+
+def deepseek_cover_letter_from_cv(cv: dict, job_description: str, company: str = '', job_title: str = '',
+                                  recipient: str = '') -> str:
+    parts = [f'CV:\n{cv_for_letter(cv)}', f'Job advert:\n{job_description[:9000]}']
+    if job_title:
+        parts.append(f'Role: {job_title}')
+    if company:
+        parts.append(f'Company: {company}')
+    if recipient:
+        parts.append(f'Addressed to: {recipient}')
+    out = _call_deepseek(COVER_FROM_CV_PROMPT, '\n\n'.join(parts), max_tokens=1100)
+    return _strip_markdown(out)
+
+
 def deepseek_ats_analyze(cv_data: dict, job_description: str) -> str:
     """
     Analyze CV against job description for ATS compatibility.
@@ -264,7 +321,8 @@ def deepseek_help_answer(question: str) -> str:
 - Create and edit CVs (resumes) with multiple templates (Classic, Modern, Minimal, Professional)
 - Create and edit professional letters: Cover Letter, Internship Application, Job Application, Recommendation Letter, Resignation Letter
 - Use AI to enhance CV sections (summary, experience, education, skills) and to generate or improve letter text
-- Tailor a CV to a job ("Tailor to a job" in the sidebar, or on a CV's page): pick or upload a CV, give the job advert as a link, pasted text, a PDF or Word file, or a photo or screenshot, then review each AI change (turn it on or off, or edit it) and save the result as a new CV. The original CV is never changed. It shows a keyword match score before and after, and lists requirements the CV does not show.
+- Tailor a CV to a job ("Tailor to a job" in the sidebar, or on a CV's page): pick or upload a CV, give the job advert as a link, pasted text, a PDF or Word file, or a photo or screenshot, then review each AI change (turn it on or off, or edit it) and save the result as a new CV. The original CV is never changed. It shows a keyword match score before and after, and lists requirements the CV does not show. After saving, "Write the cover letter" opens a letter already drafted from the advert and the tailored CV.
+- Keep your own design: when importing a Word (.docx) CV, tick "Keep my Word design". Then the CV page offers "Word, in my own design", which downloads your own file with the updated wording. PDFs cannot be kept this way; upload the Word version instead.
 - Export documents as PDF or Word (.docx)
 - Compose and send emails with attachments (CVs, letters, or uploaded files from device)
 - Use an AI email assistant to draft full emails from a situation description

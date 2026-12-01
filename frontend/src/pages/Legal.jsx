@@ -95,7 +95,7 @@ export function PrivacyPolicy() {
         <li><strong>Account details:</strong> your email address, an optional username, your name and a password (stored only as a one-way hash). Accounts created with Google sign-in have no password.</li>
         <li><strong>Profile details:</strong> name, email, phone number, location, summary and referees, which you can save to pre-fill new documents.</li>
         <li><strong>Document content:</strong> everything you type into CVs and letters, including work history, education, skills, links, referee contact details and an optional photo, plus earlier saved versions so you can undo changes.</li>
-        <li><strong>Imported files:</strong> if you import a Word or PDF CV, we read the file to pull out its text and fill in a new CV. We keep the resulting CV, not the uploaded file.</li>
+        <li><strong>Imported files:</strong> if you import a Word or PDF CV, we read the file to pull out its text and fill in a new CV. We keep the resulting CV, not the uploaded file, unless you choose "Keep my Word design" for a Word file: then a copy of that file is stored with the CV (and with any tailored copy of it) so we can produce edited versions in your own design. It is deleted when you delete that CV or your account. Job adverts you give us are read to tailor your CV; if you add the job to your Applications, the advert text is saved with it.</li>
         <li><strong>Job applications:</strong> job titles, companies, links, deadlines, status and notes you enter, and details of emails you send through CareerDocs (recipient, subject, sender address, time and, for Gmail, the message and thread IDs).</li>
       </ul>
 

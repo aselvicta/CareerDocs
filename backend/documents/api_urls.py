@@ -24,6 +24,7 @@ urlpatterns = [
     path('cvs/<int:pk>/revert/<int:rev_id>/', api_views.api_cv_revert),
     path('cvs/<int:pk>/export/pdf/', api_views.api_cv_export_pdf),
     path('cvs/<int:pk>/export/docx/', api_views.api_cv_export_docx),
+    path('cvs/<int:pk>/export/original/', api_views.api_cv_export_original),
     path('cvs/<int:pk>/share/', api_views.api_cv_share),
     path('cvs/<int:pk>/send-email/', api_views.api_cv_send_email),
     path('view/cv/<str:token>/', api_views.api_cv_public),

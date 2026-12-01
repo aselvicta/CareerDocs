@@ -4,6 +4,8 @@ import { FileUp, FileText, Check } from 'lucide-react'
 import { api } from '../api'
 import { TEMPLATES } from '../cv/templates'
 import { Modal } from './Modal'
+import { KeepFormatOption } from '../cv/KeepFormatOption'
+import { isWordFile } from '../cv/originalFormat'
 
 const STEPS = ['Uploading your file', 'Reading the text', 'Sorting it into sections', 'Building your CV']
 const MAX_MB = 5
@@ -21,6 +23,7 @@ export function ImportDialog({ open, onClose, template: initialTemplate }) {
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState(0)
   const [error, setError] = useState('')
+  const [keep, setKeep] = useState(true)
 
   useEffect(() => {
     if (!busy) return undefined
@@ -52,6 +55,7 @@ export function ImportDialog({ open, onClose, template: initialTemplate }) {
     const fd = new FormData()
     fd.append('file', file)
     fd.append('template', template)
+    if (keep && isWordFile(file)) fd.append('keep_format', '1')
     try {
       const data = await api.postMultipart('/cvs/import/', fd)
       reset()
@@ -113,8 +117,13 @@ export function ImportDialog({ open, onClose, template: initialTemplate }) {
                 {TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
             </label>
+            {file && <KeepFormatOption file={file} checked={keep} onChange={setKeep} />}
             {error && <p className="imp-error" role="alert">{error}</p>}
-            <p className="imp-note">Your file is only used to fill in the CV and is not stored. Scanned images cannot be read.</p>
+            <p className="imp-note">
+              {keep && isWordFile(file)
+                ? 'A copy of your Word file is kept with this CV so you can download edits in your own design. Deleting the CV deletes it.'
+                : 'Your file is only used to fill in the CV and is not stored.'} Scanned images cannot be read.
+            </p>
           </>
         )}
       </div>

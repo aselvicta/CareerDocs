@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, Check, ClipboardPaste, FileText, FileUp, Image as ImageIcon,
-  Link2, Pencil, RotateCcw, Sparkles, Target, Upload,
+  AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardPaste, FileDown, FileText, FileUp,
+  Image as ImageIcon, Link2, Mail, Pencil, RotateCcw, Sparkles, Target, Upload,
 } from 'lucide-react'
 import { api } from '../api'
 import { useToast } from '../ToastContext'
 import { CVDocument } from '../cv/CVDocument'
 import { ScaledDoc } from '../cv/ScaledDoc'
 import { SECTION_LABEL } from '../cv/templates'
+import { downloadOriginal, skippedSummary } from '../cv/originalFormat'
 import { isImage, readImageText } from '../tailor/ocr'
 import { applyChanges, matchScore, toPayload, wordDiff } from '../tailor/tailorLogic'
 import '../tailor/tailor.css'
@@ -45,6 +46,7 @@ export function TailorCV() {
   const [result, setResult] = useState(null) // {job, changes, gaps}
   const [original, setOriginal] = useState(null)
   const [running, setRunning] = useState(false)
+  const [saved, setSaved] = useState(null) // {cv, application, report}
 
   async function runTailor() {
     if (!cvId || !advertText.trim()) return
@@ -81,7 +83,7 @@ export function TailorCV() {
       <ol className="tl-steps" aria-label="Progress">
         {STEPS.map((s, i) => (
           <li key={s.id} className={i < stepIndex ? 'is-done' : i === stepIndex ? 'is-active' : ''}>
-            <button type="button" disabled={i >= stepIndex || running} onClick={() => setStep(s.id)}>
+            <button type="button" disabled={i >= stepIndex || running || !!saved} onClick={() => setStep(s.id)}>
               <span className="tl-steps__dot">{i < stepIndex ? <Check size={13} strokeWidth={3} /> : i + 1}</span>
               {s.label}
             </button>
@@ -110,13 +112,29 @@ export function TailorCV() {
         )
       )}
 
-      {step === 'review' && result && original && (
+      {step === 'review' && result && original && !saved && (
         <Review
           original={original}
           result={result}
           advertSource={advert?.source}
+          advertText={advertText}
           onRetry={() => { setStep('job'); runTailor() }}
-          onSaved={id => navigate(`/cv/${id}`)}
+          onSaved={setSaved}
+        />
+      )}
+
+      {saved && (
+        <Done
+          saved={saved}
+          job={result?.job || {}}
+          onLetter={() => {
+            const { cv, application } = saved
+            const q = new URLSearchParams({ cv: cv.id, auto: '1' })
+            if (application) q.set('application', application.id)
+            navigate(`/letters/new?${q}`, {
+              state: { tailorJob: { text: advertText, job_title: result?.job?.job_title || '', company: result?.job?.company || '' } },
+            })
+          }}
         />
       )}
     </div>
@@ -128,6 +146,7 @@ function PickCV({ selected, onSelect, onNext }) {
   const { addToast } = useToast()
   const [cvs, setCvs] = useState(null)
   const [uploading, setUploading] = useState(false)
+  const [keep, setKeep] = useState(true)
   const input = useRef(null)
 
   useEffect(() => {
@@ -144,6 +163,7 @@ function PickCV({ selected, onSelect, onNext }) {
     const fd = new FormData()
     fd.append('file', file)
     fd.append('template', 'classic')
+    if (keep && /\.docx$/i.test(file.name)) fd.append('keep_format', '1')
     try {
       const data = await api.postMultipart('/cvs/import/', fd)
       setCvs(prev => [data.cv, ...(prev || [])])
@@ -178,10 +198,15 @@ function PickCV({ selected, onSelect, onNext }) {
           >
             <div className="tl-cvpick__thumb"><ScaledDoc clip><CVDocument cv={cv} /></ScaledDoc></div>
             <span className="tl-cvpick__name">{cv.title}</span>
+            {cv.source_name && <span className="fmt-badge" title={cv.source_name}>Your Word design</span>}
             {selected === cv.id && <span className="tl-cvpick__tick"><Check size={14} strokeWidth={3} /></span>}
           </button>
         ))}
       </div>
+      <label className="tl-check tl-keep">
+        <input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} />
+        <span>When I upload a Word (.docx) CV, keep my own design so I can download the tailored version in it. PDFs always use a CareerDocs template.</span>
+      </label>
       {cvs?.length === 0 && <p className="tl-muted">You have no CVs yet. Upload one, or <Link to="/cv/templates">create one from a template</Link>.</p>}
       <div className="tl-foot">
         <span />
@@ -382,7 +407,7 @@ function RunProgress() {
 const asText = v => (Array.isArray(v) ? v.map(b => `• ${b}`).join('\n') : String(v ?? ''))
 const fromText = (v, isList) => (isList ? v.split('\n').map(l => l.replace(/^\s*[•\-*]\s*/, '').trim()).filter(Boolean) : v)
 
-function Review({ original, result, advertSource, onRetry, onSaved }) {
+function Review({ original, result, advertSource, advertText, onRetry, onSaved }) {
   const { addToast } = useToast()
   const { job, changes, gaps } = result
   const [accepted, setAccepted] = useState(() => new Set(changes.map(c => c.id)))
@@ -391,6 +416,8 @@ function Review({ original, result, advertSource, onRetry, onSaved }) {
   const [title, setTitle] = useState(() => `${original.title || 'CV'} - ${[job.job_title, job.company].filter(Boolean).join(' at ') || 'tailored'}`.slice(0, 200))
   const [track, setTrack] = useState(true)
   const [saving, setSaving] = useState(false)
+  const hasWord = !!original.source_name
+  const [format, setFormat] = useState(hasWord ? 'original' : 'template')
 
   const tailored = useMemo(() => applyChanges(original, changes, accepted, confirmed, edits), [original, changes, accepted, confirmed, edits])
   const before = useMemo(() => matchScore(original, job), [original, job])
@@ -407,16 +434,25 @@ function Review({ original, result, advertSource, onRetry, onSaved }) {
   async function save() {
     setSaving(true)
     try {
-      const cv = await api.post('/cvs/', toPayload(tailored, title.trim() || 'Tailored CV'))
+      const payload = toPayload(tailored, title.trim() || 'Tailored CV')
+      if (hasWord) payload.source_from = original.id
+      const cv = await api.post('/cvs/', payload)
+      let application = null
       if (track && job.job_title) {
         const jobUrl = /^https?:\/\//.test(advertSource || '') ? advertSource : ''
-        await api.post('/applications/', {
+        application = await api.post('/applications/', {
           job_title: job.job_title.slice(0, 200), company: (job.company || '').slice(0, 200), job_url: jobUrl,
-          status: 'draft', cv: cv.id, notes: `CV tailored with CareerDocs. Keyword match ${before.score}% to ${after.score}%.`,
-        }).catch(() => addToast('CV saved, but adding the job to Applications failed.', 'warning'))
+          status: 'draft', cv: cv.id, job_description: advertText || '',
+          notes: `CV tailored with CareerDocs. Keyword match ${before.score}% to ${after.score}%.`,
+        }).catch(() => { addToast('CV saved, but adding the job to Applications failed.', 'warning'); return null })
+      }
+      let report = null
+      if (format === 'original' && hasWord) {
+        report = await downloadOriginal(cv).catch(e => { addToast(e?.message || 'Word download failed. Try again from the next screen.', 'error'); return null })
       }
       addToast('Tailored CV saved. Your original is unchanged.', 'success')
-      onSaved(cv.id)
+      onSaved({ cv, application, report, format })
+      window.scrollTo({ top: 0 })
     } catch (e) {
       addToast(e?.message || 'Save failed.', 'error')
       setSaving(false)
@@ -456,6 +492,7 @@ function Review({ original, result, advertSource, onRetry, onSaved }) {
           <ChangeCard
             key={c.id}
             change={c}
+            wordOnly={format === 'original' && c.section === 'order'}
             on={accepted.has(c.id)}
             onToggle={() => toggle(setAccepted, c.id)}
             edit={edits[c.id]}
@@ -485,6 +522,19 @@ function Review({ original, result, advertSource, onRetry, onSaved }) {
             <span className="ed-field__label">Name for the tailored CV</span>
             <input className="form-control" value={title} maxLength={200} onChange={e => setTitle(e.target.value)} />
           </label>
+          {hasWord && (
+            <fieldset className="tl-format">
+              <legend className="ed-field__label">Format</legend>
+              <label className={`tl-format__opt ${format === 'original' ? 'is-on' : ''}`}>
+                <input type="radio" name="fmt" checked={format === 'original'} onChange={() => setFormat('original')} />
+                <span><strong>My own Word design</strong><small>Your file ({original.source_name}) with the new wording. Downloads as .docx when you save.</small></span>
+              </label>
+              <label className={`tl-format__opt ${format === 'template' ? 'is-on' : ''}`}>
+                <input type="radio" name="fmt" checked={format === 'template'} onChange={() => setFormat('template')} />
+                <span><strong>CareerDocs template</strong><small>The design in the preview. Change it any time in the editor.</small></span>
+              </label>
+            </fieldset>
+          )}
           {job.job_title && (
             <label className="tl-check">
               <input type="checkbox" checked={track} onChange={e => setTrack(e.target.checked)} />
@@ -501,12 +551,72 @@ function Review({ original, result, advertSource, onRetry, onSaved }) {
       </div>
 
       <aside className="tl-review__preview">
-        <div className="tl-preview-head"><span>Preview</span><small className="tl-muted">Updates as you accept or reject changes</small></div>
+        <div className="tl-preview-head"><span>Preview</span><small className="tl-muted">{format === 'original' ? 'Shown in a CareerDocs template. Your Word download keeps your own layout.' : 'Updates as you accept or reject changes'}</small></div>
         <div className="tl-preview-doc">
           <ScaledDoc markers><CVDocument cv={tailored} /></ScaledDoc>
         </div>
       </aside>
     </div>
+  )
+}
+
+function Done({ saved, job, onLetter }) {
+  const { addToast } = useToast()
+  const { cv, application, format } = saved
+  const [report, setReport] = useState(saved.report)
+  const [busy, setBusy] = useState(false)
+  const skipped = report?.skipped || []
+
+  async function word() {
+    setBusy(true)
+    try {
+      const r = await downloadOriginal(cv)
+      setReport(r)
+      const msg = skippedSummary(r)
+      if (msg) addToast(msg, 'warning')
+    } catch (e) { addToast(e?.message || 'Download failed.', 'error') } finally { setBusy(false) }
+  }
+
+  return (
+    <section className="tl-card tl-done">
+      <CheckCircle2 size={36} className="tl-done__icon" />
+      <h2 className="tl-h2">Your tailored CV is saved</h2>
+      <p className="tl-muted">
+        {cv.title}.{format === 'original' && report ? ' Your Word file has downloaded.' : ''}
+        {application ? ` ${job.job_title}${job.company ? ` at ${job.company}` : ''} is on your Applications board.` : ''}
+      </p>
+
+      {skipped.length > 0 && (
+        <div className="tl-warn tl-done__skipped">
+          <AlertTriangle size={14} />
+          <div>
+            <strong>Not placed in your Word file</strong>
+            <ul>{skipped.map(s => <li key={s.label}><b>{s.label}:</b> {s.reason}</li>)}</ul>
+          </div>
+        </div>
+      )}
+
+      <div className="tl-next">
+        <button type="button" className="tl-next__main" onClick={onLetter}>
+          <span className="home-action__icon"><Mail size={20} /></span>
+          <span>
+            <strong>Write the cover letter</strong>
+            <small>We already have the advert and your tailored CV, so the first draft is written for you in the same design.</small>
+          </span>
+          <ArrowRight size={18} />
+        </button>
+        <div className="tl-next__row">
+          {cv.source_name && (
+            <button type="button" className="btn btn-secondary" onClick={word} disabled={busy}>
+              <FileDown size={16} /> {busy ? 'Preparing...' : format === 'original' && report ? 'Download Word again' : 'Download in my Word design'}
+            </button>
+          )}
+          <Link to={`/print/cv/${cv.id}`} className="btn btn-secondary"><FileDown size={16} /> PDF (CareerDocs template)</Link>
+          <Link to={`/cv/${cv.id}/edit`} className="btn btn-ghost"><Pencil size={16} /> Edit CV</Link>
+          {application && <Link to={`/applications/${application.id}`} className="btn btn-ghost">Open the job</Link>}
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -525,7 +635,7 @@ function ScoreRing({ value, label, muted }) {
   )
 }
 
-function ChangeCard({ change: c, on, onToggle, edit, onEdit, confirmed, onConfirm }) {
+function ChangeCard({ change: c, wordOnly, on, onToggle, edit, onEdit, confirmed, onConfirm }) {
   const [editing, setEditing] = useState(false)
   const isList = Array.isArray(c.after) && typeof c.after[0] === 'string'
   const editable = ['headline', 'summary', 'experience', 'projects'].includes(c.section)
@@ -551,6 +661,7 @@ function ChangeCard({ change: c, on, onToggle, edit, onEdit, confirmed, onConfir
         )}
       </header>
       {c.reason && <p className="tl-change__why">{c.reason}</p>}
+      {wordOnly && <p className="tl-hint">Your Word file keeps its own section order. This only changes the CareerDocs template version.</p>}
       {c.warnings?.map(w => <p key={w} className="tl-warn"><AlertTriangle size={14} /> {w}</p>)}
 
       {c.section === 'skills' ? (
