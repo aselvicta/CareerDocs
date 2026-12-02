@@ -4,6 +4,7 @@ import { Briefcase, FileDown, Sparkles, Target } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../AuthContext'
 import { useToast } from '../ToastContext'
+import { AskAI } from '../cv/AskAI'
 import { DesignPanel } from '../cv/DesignPanel'
 import { EditorShell, Field, Panel } from '../cv/EditorShell'
 import { LetterDocument } from '../cv/LetterDocument'
@@ -138,6 +139,10 @@ export function LetterForm() {
     if (tab === 'match' && !cvs.length) api.get('/cvs/?limit=20').then(setCvs).catch(() => {})
   }, [tab, cvs.length])
 
+  const applyEdit = useCallback(changes => {
+    setForm(prev => ({ ...prev, ...changes }))
+    setDirty(true)
+  }, [])
   const update = useCallback((name, value) => {
     setForm(prev => ({ ...prev, [name]: value }))
     setDirty(true)
@@ -277,6 +282,7 @@ export function LetterForm() {
 
       {tab === 'content' && (
         <div className="ed-panels">
+          <AskAI kind="letter" doc={form} onApply={applyEdit} />
           <Panel title="Letter type" summary={typeLabel} {...panel('type')}>
             <div className="ed-chips">
               {LETTER_TYPES.map(t => (

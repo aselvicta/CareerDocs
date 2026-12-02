@@ -9,6 +9,7 @@ import { useToast } from '../ToastContext'
 import { CVDocument } from '../cv/CVDocument'
 import { ScaledDoc } from '../cv/ScaledDoc'
 import { SECTION_LABEL } from '../cv/templates'
+import { rememberJob } from '../cv/atsGuide'
 import { downloadOriginal, skippedSummary } from '../cv/originalFormat'
 import { isImage, readImageText } from '../tailor/ocr'
 import { applyChanges, matchScore, toPayload, wordDiff } from '../tailor/tailorLogic'
@@ -437,6 +438,7 @@ function Review({ original, result, advertSource, advertText, onRetry, onSaved }
       const payload = toPayload(tailored, title.trim() || 'Tailored CV')
       if (hasWord) payload.source_from = original.id
       const cv = await api.post('/cvs/', payload)
+      rememberJob(cv.id, job) // the editor's ATS guide keeps scoring against this job
       let application = null
       if (track && job.job_title) {
         const jobUrl = /^https?:\/\//.test(advertSource || '') ? advertSource : ''

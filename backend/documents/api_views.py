@@ -42,7 +42,7 @@ from .services.export_pdf import build_cv_pdf, build_letter_pdf
 from .services.export_docx import build_cv_docx, build_letter_docx
 from .services import docx_format
 from .services import cv_import
-from .services import job_advert, tailor as tailor_service
+from .services import job_advert, tailor as tailor_service, ai_edit
 from .services.deepseek import AIUnavailable
 from .catalog import TEMPLATE_IDS
 from .serializers import CVPreviewSerializer
@@ -651,6 +651,23 @@ def api_ai_enhance(request):
         return Response({'error': 'text required'}, status=400)
     result = deepseek_enhance_text(context, text, field_hint)
     return Response({'enhanced': result})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def api_ai_edit(request):
+    """
+    Body: {kind: 'cv' | 'letter', doc: {...the open document...}, instruction}.
+    Returns {changes, summary, note, changed, new_numbers}; nothing is saved.
+    """
+    kind = 'letter' if request.data.get('kind') == 'letter' else 'cv'
+    try:
+        result = ai_edit.edit(kind, request.data.get('doc'), request.data.get('instruction'))
+    except ai_edit.EditError as exc:
+        return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    except AIUnavailable as exc:
+        return Response({'error': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    return Response(result)
 
 
 @api_view(['POST'])

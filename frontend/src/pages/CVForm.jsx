@@ -7,6 +7,9 @@ import { CVDocument } from '../cv/CVDocument'
 import { DesignPanel } from '../cv/DesignPanel'
 import { EditorShell, Field, Panel } from '../cv/EditorShell'
 import { EntryList } from '../cv/EntryList'
+import { AskAI } from '../cv/AskAI'
+import { AtsGuide } from '../cv/AtsGuide'
+import { loadJob, rememberJob } from '../cv/atsGuide'
 import { photoToDataUrl } from '../cv/photo'
 import { TEMPLATE_IDS, getTemplate } from '../cv/templates'
 
@@ -103,6 +106,7 @@ export function CVForm() {
   const [tailorSuggestions, setTailorSuggestions] = useState('')
   const [atsReport, setAtsReport] = useState('')
   const [matching, setMatching] = useState(null)
+  const [atsJob, setAtsJob] = useState(() => (id ? loadJob(id) : null))
   const [plainOpen, setPlainOpen] = useState(() => new Set())
   const [imported, setImported] = useState(() => location.state?.imported || null)
   const photoInput = useRef(null)
@@ -138,7 +142,49 @@ export function CVForm() {
     else next.add(key)
     return next
   })
-  const panel = key => ({ open: open.has(key), onToggle: () => toggle(key) })
+  const panel = key => ({ id: `ed-${key}`, open: open.has(key), onToggle: () => toggle(key) })
+
+  // Apply an AI edit (or its undo) to the open CV; the user still saves.
+  const applyEdit = useCallback(changes => {
+    setForm(prev => ({ ...prev, ...changes }))
+    setDirty(true)
+  }, [])
+
+  // Jump from an ATS step to the section it is about.
+  function goTo(key) {
+    if (key === 'design') { setTab('design'); return }
+    setTab('content')
+    setOpen(prev => new Set(prev).add(key))
+    requestAnimationFrame(() => document.getElementById(`ed-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+
+  function addSkill(keyword) {
+    setForm(prev => {
+      const groups = (prev.skills_structured || []).filter(g => g.category || g.items)
+      const next = groups.length
+        ? groups.map((g, i) => (i === 0 ? { ...g, items: [g.items, keyword].filter(Boolean).join(', ') } : g))
+        : [{ category: 'Skills', items: keyword }]
+      return { ...prev, skills_structured: next }
+    })
+    setDirty(true)
+    addToast(`Added "${keyword}" to your skills.`, 'success')
+  }
+
+  async function checkKeywords() {
+    if (!jobDesc.trim()) { addToast('Paste the job description first.', 'warning'); return }
+    setMatching('keywords')
+    try {
+      const r = await api.post('/tailor/advert/', { text: jobDesc.trim() })
+      setAtsJob(r.job)
+      if (id) rememberJob(id, r.job)
+      addToast('Keywords from the advert are now part of your ATS score.', 'success')
+    } catch (e) { addToast(e?.message || 'Could not read the advert.', 'error') } finally { setMatching(null) }
+  }
+
+  function clearJob() {
+    setAtsJob(null)
+    if (id) rememberJob(id, null)
+  }
   const togglePlain = key => setPlainOpen(prev => new Set(prev).add(key))
 
   async function handlePhoto(e) {
@@ -183,6 +229,7 @@ export function CVForm() {
     try {
       const data = isEdit ? await api.patch(`/cvs/${id}/`, form) : await api.post('/cvs/', form)
       setDirty(false)
+      if (!isEdit && atsJob) rememberJob(data.id, atsJob)
       addToast(isEdit ? 'CV saved.' : 'CV created.', 'success')
       if (then === 'pdf') navigate(`/print/cv/${data.id}`)
       else if (!isEdit) navigate(`/cv/${data.id}/edit`, { replace: true })
@@ -191,7 +238,7 @@ export function CVForm() {
     } finally {
       setSaving(false)
     }
-  }, [saving, isEdit, id, form, addToast, navigate])
+  }, [saving, isEdit, id, form, atsJob, addToast, navigate])
 
   const previewDoc = useMemo(() => <CVDocument cv={form} template={form.template} design={form.design} />, [form])
 
@@ -252,10 +299,19 @@ export function CVForm() {
             <button type="button" className="btn btn-primary" onClick={() => runMatch('tailor')} disabled={!!matching}>
               <Target size={16} /> {matching === 'tailor' ? 'Reading the advert...' : 'Tailor suggestions'}
             </button>
-            <button type="button" className="btn btn-secondary" onClick={() => runMatch('ats')} disabled={!!matching}>
-              {matching === 'ats' ? 'Scoring...' : 'ATS check'}
+            <button type="button" className="btn btn-secondary" onClick={checkKeywords} disabled={!!matching}>
+              {matching === 'keywords' ? 'Reading the advert...' : 'Score keywords live'}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => runMatch('ats')} disabled={!!matching}>
+              {matching === 'ats' ? 'Scoring...' : 'Written ATS report'}
             </button>
           </div>
+          {atsJob && (
+            <div className="ed-matchjob">
+              <AtsGuide cv={form} job={atsJob} jobTitle={atsJob.job_title} onGo={goTo} onAddSkill={addSkill} />
+              <button type="button" className="ed-link" onClick={clearJob}>Stop scoring against this job</button>
+            </div>
+          )}
           {tailorSuggestions && <div className="ed-result"><h4>Tailor suggestions</h4><div className="whitespace">{tailorSuggestions}</div></div>}
           {atsReport && <div className="ed-result"><h4>ATS check</h4><div className="whitespace">{atsReport}</div></div>}
         </div>
@@ -276,6 +332,9 @@ export function CVForm() {
 
       {tab === 'content' && (
         <div className="ed-panels">
+          <AskAI kind="cv" doc={form} onApply={applyEdit} />
+          <AtsGuide cv={form} job={atsJob} jobTitle={atsJob?.job_title} onGo={goTo} onAddSkill={addSkill} />
+
           <Panel title="Personal details" summary={[form.full_name, form.headline].filter(Boolean).join(', ')} {...panel('personal')}>
             <div className="ed-photo">
               <button type="button" className="ed-photo__img" onClick={() => photoInput.current?.click()} aria-label="Upload photo">

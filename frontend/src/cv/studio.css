@@ -264,3 +264,57 @@
 .ed-chip { border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 0.88rem; padding: 0.45rem 0.8rem; border-radius: 999px; cursor: pointer; }
 .ed-chip:hover { border-color: var(--text-muted); }
 .ed-chip.is-active { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+/* ---------- Describe a change (AI edits from a prompt) ---------- */
+.ask { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 0.85rem 0.9rem 0.8rem; margin-bottom: 0.75rem; }
+.ask__head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.2rem 0.45rem; margin-bottom: 0.6rem; font-size: 0.9rem; }
+.ask__head svg { align-self: center; color: var(--text-muted); }
+.ask__head span { color: var(--text-muted); font-size: 0.84rem; }
+.ask__box { position: relative; }
+.ask__box textarea { width: 100%; resize: vertical; min-height: 3.2rem; padding: 0.6rem 2.9rem 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elevated); color: var(--text); font: inherit; font-size: 0.9rem; line-height: 1.45; }
+.ask__box textarea:focus { outline: none; border-color: var(--text-muted); }
+.ask__send { position: absolute; right: 0.45rem; bottom: 0.55rem; width: 2rem; height: 2rem; display: grid; place-items: center; border: none; border-radius: 8px; background: var(--text); color: var(--bg-elevated); cursor: pointer; }
+.ask__send:disabled { opacity: 0.3; cursor: default; }
+.ask__spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ask-spin 0.7s linear infinite; }
+@keyframes ask-spin { to { transform: rotate(360deg); } }
+.ask__status { margin: 0.5rem 0 0; font-size: 0.84rem; color: var(--text-muted); }
+.ask__examples { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.55rem; }
+.ask__examples button { border: 1px solid var(--border); background: none; color: var(--text-muted); border-radius: 999px; padding: 0.22rem 0.65rem; font: inherit; font-size: 0.78rem; cursor: pointer; }
+.ask__examples button:hover { color: var(--text); border-color: var(--text-muted); }
+.ask__result { margin-top: 0.55rem; font-size: 0.85rem; line-height: 1.45; }
+.ask__result p { margin: 0.3rem 0 0; }
+.ask__done { display: flex; align-items: flex-start; gap: 0.4rem; }
+.ask__done svg { flex: none; margin-top: 3px; color: var(--text-muted); }
+.ask__done span { flex: 1; }
+.ask__done em { font-style: normal; color: var(--text-muted); }
+.ask__undo { flex: none; display: inline-flex; align-items: center; gap: 0.25rem; border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text); border-radius: 7px; padding: 0.15rem 0.5rem; font: inherit; font-size: 0.8rem; cursor: pointer; }
+.ask__warn { padding: 0.4rem 0.55rem; border-radius: 8px; background: var(--warning-muted); }
+.ask__note { color: var(--text-muted); }
+
+/* ---------- ATS readiness guide ---------- */
+.ats { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 0.8rem 0.9rem 0.85rem; margin-bottom: 0.75rem; }
+.ats__top { width: 100%; display: flex; align-items: baseline; gap: 0.5rem; border: none; background: none; padding: 0; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.ats__title { flex: 1; font-weight: 600; font-size: 0.9rem; }
+.ats__title small { font-weight: 400; color: var(--text-muted); font-size: 0.82rem; }
+.ats__nums strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.ats__nums span { color: var(--text-muted); font-size: 0.8rem; margin-left: 0.2rem; }
+.ats__chev { align-self: center; color: var(--text-muted); transition: transform 0.15s ease; }
+.ats__top[aria-expanded='false'] .ats__chev { transform: rotate(-90deg); }
+.ats__bar { position: relative; height: 6px; border-radius: 999px; background: var(--surface-hover); margin: 0.6rem 0 0.4rem; }
+.ats__fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--text); transition: width 0.35s ease; }
+.ats.is-reached .ats__fill { background: var(--success); }
+.ats__goal { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text-muted); }
+.ats__level { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+.ats__win { margin: 0.6rem 0 0; font-size: 0.86rem; }
+.ats__steps { margin-top: 0.7rem; }
+.ats__next { border-radius: 10px; background: var(--bg-elevated); border: 1px solid var(--border); padding: 0.65rem 0.75rem; }
+.ats__eyebrow { display: block; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 0.15rem; }
+.ats__next strong { font-size: 0.92rem; }
+.ats__next p { margin: 0.2rem 0 0; font-size: 0.84rem; color: var(--text-muted); line-height: 1.45; }
+.ats__actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+.ats__later { list-style: none; margin: 0.45rem 0 0; padding: 0; }
+.ats__later button { width: 100%; display: flex; justify-content: space-between; gap: 0.5rem; border: none; background: none; padding: 0.35rem 0.75rem; border-radius: 8px; color: var(--text); font: inherit; font-size: 0.85rem; cursor: pointer; text-align: left; }
+.ats__later button:hover { background: var(--surface-hover); }
+.ats__later small { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ats__more { border: none; background: none; padding: 0.3rem 0.75rem 0; color: var(--text-muted); font: inherit; font-size: 0.8rem; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.ed-matchjob { margin-top: 1rem; }

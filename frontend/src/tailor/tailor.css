@@ -85,8 +85,8 @@
 .tl-ring small { font-size: 0.74rem; color: var(--text-muted); }
 
 .tl-changes-head { display: flex; align-items: center; justify-content: space-between; margin: 1.5rem 0 0.6rem; }
-.tl-change { border: 1px solid var(--border); border-left: 3px solid var(--success); border-radius: 12px; background: var(--bg-elevated); padding: 0.9rem 1.1rem 1rem; margin-bottom: 0.75rem; transition: border-color 0.15s ease, opacity 0.15s ease; }
-.tl-change.is-off { border-left-color: var(--border); }
+.tl-change { border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elevated); padding: 0.9rem 1.1rem 1rem; margin-bottom: 0.75rem; transition: border-color 0.15s ease, opacity 0.15s ease; }
+.tl-change.is-off { background: var(--surface); }
 .tl-change.is-off .tl-diff, .tl-change.is-off .tl-skills, .tl-change.is-off .tl-order { opacity: 0.5; }
 .tl-change__head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .tl-change__title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }

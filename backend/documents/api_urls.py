@@ -37,6 +37,7 @@ urlpatterns = [
     path('letters/<int:pk>/export/docx/', api_views.api_letter_export_docx),
     path('letters/<int:pk>/send-email/', api_views.api_letter_send_email),
     path('ai/enhance/', api_views.api_ai_enhance),
+    path('ai/edit/', api_views.api_ai_edit),
     path('ai/suggest-alternatives/', api_views.api_ai_suggest),
     path('ai/generate-letter-body/', api_views.api_ai_generate_letter),
     path('ai/write-email/', api_views.api_ai_write_email),
